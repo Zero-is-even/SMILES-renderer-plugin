@@ -1,9 +1,9 @@
 {
   "id": "smiles-renderer",
   "name": "SMILES Renderer",
-  "version": "1.0.2",
-  "description": "Renders inline SMILES expressions and fenced SMILES blocks as chemical structures.",
-  "author": "ChatGPT",
+  "version": "2.0.0",
+  "description": "Draws chemical structures from SMILES. Supports inline `$smiles=...` and fenced smiles blocks, and follows your site's colours.",
+  "author": "Claude",
   "scripts": [
     "assets/smiles-renderer.js"
   ],
