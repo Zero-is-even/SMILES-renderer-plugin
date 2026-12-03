@@ -1,23 +1,17 @@
+/* SMILES Renderer 2.0.0 */
 .smiles-renderer-inline {
   display: inline-flex;
   flex-direction: column;
+  align-items: stretch;
   vertical-align: middle;
-  max-width: min(100%, 22rem);
-  margin: 0.15rem 0.3rem;
-  padding: 0.25rem 0.4rem;
-  overflow: hidden;
-
-  border: 1px solid var(--background-modifier-border, #ccc);
-  border-radius: 0.5rem;
-
-  background: var(--background-primary, transparent);
-}
-
-.smiles-renderer-inline svg {
-  display: block;
-  width: 100%;
-  max-width: 20rem;
-  height: auto;
+  width: min(100%, 22rem);
+  margin: 0.2rem 0.3rem;
+  padding: 0.25rem 0.5rem 0.35rem;
+  box-sizing: border-box;
+  border: 1px solid var(--dg-border-color, var(--background-modifier-border, rgba(127, 127, 127, 0.35)));
+  border-radius: var(--dg-border-radius, 0.5rem);
+  background: var(--dg-card-background, transparent);
+  line-height: 1.2;
 }
 
 .smiles-renderer-list {
@@ -26,38 +20,36 @@
   margin: 1rem 0;
 }
 
-.smiles-renderer-molecule {
+.smiles-renderer-block {
   min-width: 0;
   margin: 0;
   padding: 0.75rem;
-  overflow-x: auto;
-
-  border: 1px solid var(--background-modifier-border, #ccc);
-  border-radius: 0.5rem;
-
-  background: var(--background-primary, transparent);
+  box-sizing: border-box;
+  border: 1px solid var(--dg-border-color, var(--background-modifier-border, rgba(127, 127, 127, 0.35)));
+  border-radius: var(--dg-border-radius, 0.5rem);
+  background: var(--dg-card-background, transparent);
 }
 
-.smiles-renderer-molecule svg {
+.smiles-renderer-svg {
   display: block;
   width: 100%;
-  max-width: 40rem;
   height: auto;
   margin: 0 auto;
 }
+.smiles-renderer-block .smiles-renderer-svg { max-width: 36rem; }
+.smiles-renderer-svg.smiles-renderer-failed { display: none; }
 
 .smiles-renderer-source {
-  margin-top: 0.2rem;
+  margin-top: 0.15rem;
   font-size: 0.75em;
   line-height: 1.4;
 }
-
 .smiles-renderer-source summary {
   cursor: pointer;
-  color: var(--text-muted, #777);
   user-select: none;
+  color: var(--dg-muted-color, var(--text-muted, inherit));
+  opacity: 0.75;
 }
-
 .smiles-renderer-source code {
   display: block;
   margin-top: 0.25rem;
@@ -66,7 +58,7 @@
 }
 
 .smiles-renderer-error {
-  display: block;
-  padding: 0.25rem;
+  padding: 0.25rem 0;
   font-size: 0.85em;
+  opacity: 0.8;
 }
