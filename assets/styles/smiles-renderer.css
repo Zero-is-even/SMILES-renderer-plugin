@@ -1,0 +1,58 @@
+/* SMILES Renderer — theme-aware Digital Garden styles */
+
+.smiles-renderer-inline {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  max-width: min(100%, 22rem);
+  margin: 0.15rem 0.3rem;
+  padding: 0.25rem 0.4rem;
+  overflow: hidden;
+  border: 1px solid var(--dg-border-color, var(--background-modifier-border, #ccc));
+  border-radius: var(--dg-border-radius, 0.5rem);
+  background: var(--dg-card-background, var(--background-primary, transparent));
+}
+
+.smiles-renderer-inline canvas {
+  display: block;
+  width: 100%;
+  max-width: 20rem;
+  height: auto;
+}
+
+.smiles-renderer-list {
+  display: grid;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.smiles-renderer-molecule {
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--dg-border-color, var(--background-modifier-border, #ccc));
+  border-radius: var(--dg-border-radius, 0.5rem);
+  background: var(--dg-card-background, var(--background-primary, transparent));
+}
+
+.smiles-renderer-molecule canvas {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  height: auto;
+  margin: 0 auto;
+}
+
+.smiles-renderer-source {
+  margin-top: 0.2rem;
+  font-size: 0.75em;
+  line-height: 1.4;
+}
+
+.smiles-renderer-source summary {
+  cursor: pointer;
+  color: var(--dg-muted-color, var(--text-muted, #777));
+  user-select: none;
+}
+                                                                                                                                                          44,17         Top
