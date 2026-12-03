@@ -6,12 +6,14 @@
   margin: 0.15rem 0.3rem;
   padding: 0.25rem 0.4rem;
   overflow: hidden;
-  border: 1px solid var(--dg-border-color, var(--background-modifier-border, #ccc));
-  border-radius: var(--dg-border-radius, 0.5rem);
-  background: var(--dg-card-background, var(--background-primary, transparent));
+
+  border: 1px solid var(--background-modifier-border, #ccc);
+  border-radius: 0.5rem;
+
+  background: var(--background-primary, transparent);
 }
 
-.smiles-renderer-inline canvas {
+.smiles-renderer-inline svg {
   display: block;
   width: 100%;
   max-width: 20rem;
@@ -29,12 +31,14 @@
   margin: 0;
   padding: 0.75rem;
   overflow-x: auto;
-  border: 1px solid var(--dg-border-color, var(--background-modifier-border, #ccc));
-  border-radius: var(--dg-border-radius, 0.5rem);
-  background: var(--dg-card-background, var(--background-primary, transparent));
+
+  border: 1px solid var(--background-modifier-border, #ccc);
+  border-radius: 0.5rem;
+
+  background: var(--background-primary, transparent);
 }
 
-.smiles-renderer-molecule canvas {
+.smiles-renderer-molecule svg {
   display: block;
   width: 100%;
   max-width: 40rem;
@@ -50,9 +54,19 @@
 
 .smiles-renderer-source summary {
   cursor: pointer;
-  color: var(--dg-muted-color, var(--text-muted, #777));
+  color: var(--text-muted, #777);
   user-select: none;
 }
 
 .smiles-renderer-source code {
-                                                                                                                                                          42,19         14%
+  display: block;
+  margin-top: 0.25rem;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.smiles-renderer-error {
+  display: block;
+  padding: 0.25rem;
+  font-size: 0.85em;
+}
