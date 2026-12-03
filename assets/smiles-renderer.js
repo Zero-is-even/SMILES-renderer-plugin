@@ -2,8 +2,7 @@
   "use strict";
 
   const PREFIX = "$smiles=";
-  const DRAWER_URL =
-    "https://unpkg.com/smiles-drawer@2.1.7/dist/smiles-drawer.min.js";
+  const DRAWER_URL = "https://unpkg.com/smiles-drawer@2.1.7/dist/smiles-drawer.min.js";
   const DRAWER_SCRIPT_ID = "smiles-renderer-drawer-library";
 
   let nextCanvasId = 0;
@@ -37,8 +36,6 @@
         reject(new Error("Could not load Smiles Drawer."));
       }, { once: true });
 
-      // The script may have finished loading between the initial check and
-      // listener registration.
       if (window.SmilesDrawer && window.SmilesDrawer.Drawer) {
         resolve(window.SmilesDrawer);
       }
@@ -57,12 +54,11 @@
       body && body.getAttribute("data-md-color-scheme")
     ].filter(Boolean).join(" ").toLowerCase();
 
-    if (
-      themeValue.includes("dark") ||
-      root.classList.contains("theme-dark") ||
-      (body && body.classList.contains("theme-dark"))
-    ) return "dark";
-
+    if (themeValue.includes("dark") ||
+        root.classList.contains("theme-dark") ||
+        (body && body.classList.contains("theme-dark"))) {
+      return "dark";
+    }
     return "light";
   }
 
@@ -132,10 +128,7 @@
       if (!pre || !pre.parentNode) return;
 
       const smilesLines = (code.textContent || "")
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean);
-
+        .split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
       if (!smilesLines.length) return;
 
       const list = document.createElement("div");
@@ -155,31 +148,56 @@
     });
   }
 
+  // Forestry renders backtick-delimited inline SMILES as <code> elements.
+  // Handle those before the plain-text expression pass.
+  function renderInlineCodeExpressions() {
+    const codeElements = document.querySelectorAll(
+      "code:not(pre code):not([data-smiles-rendered])"
+    );
+
+    codeElements.forEach((code) => {
+      const value = (code.textContent || "").trim();
+      if (!value.startsWith(PREFIX)) return;
+
+      const smiles = value.slice(PREFIX.length).split(/\s/)[0];
+      if (!smiles) return;
+
+      code.dataset.smilesRendered = "true";
+      const inline = document.createElement("span");
+      inline.className = "smiles-renderer-inline";
+      inline.setAttribute("aria-label", "Chemical structure: " + smiles);
+
+      const canvas = createCanvas(320, 170, smiles);
+      inline.appendChild(canvas);
+      addSourceDisclosure(inline, smiles);
+
+      code.parentNode.replaceChild(inline, code);
+      drawMolecule(smiles, canvas, inline);
+    });
+  }
+
   function isExcludedTextNode(node) {
     const parent = node.parentElement;
     if (!parent) return true;
-
     return Boolean(parent.closest(
       "code, pre, script, style, textarea, input, select, option, " +
       "svg, canvas, .smiles-renderer-inline, .smiles-renderer-list"
     ));
   }
 
-  function renderInlineExpressions() {
-    const walker = document.createTreeWalker(
-      document.body,
-      NodeFilter.SHOW_TEXT,
-      {
-        acceptNode(node) {
-          if (!node.nodeValue || !node.nodeValue.includes(PREFIX)) {
-            return NodeFilter.FILTER_REJECT;
-          }
-          return isExcludedTextNode(node)
-            ? NodeFilter.FILTER_REJECT
-            : NodeFilter.FILTER_ACCEPT;
+  // Also support expressions that reach the page as ordinary text rather
+  // than Markdown inline-code elements.
+  function renderInlineTextExpressions() {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || !node.nodeValue.includes(PREFIX)) {
+          return NodeFilter.FILTER_REJECT;
         }
+        return isExcludedTextNode(node)
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT;
       }
-    );
+    });
 
     const textNodes = [];
     while (walker.nextNode()) textNodes.push(walker.currentNode);
@@ -194,14 +212,9 @@
         const start = originalText.indexOf(PREFIX, cursor);
         if (start === -1) break;
 
-        // Obsidian Chem's default inline format consumes the SMILES value
-        // through the next whitespace character.
         const valueStart = start + PREFIX.length;
         let end = valueStart;
-        while (end < originalText.length && !/\s/.test(originalText[end])) {
-          end++;
-        }
-
+        while (end < originalText.length && !/\s/.test(originalText[end])) end++;
         if (end === valueStart) {
           cursor = valueStart;
           continue;
@@ -209,9 +222,7 @@
 
         found = true;
         if (start > cursor) {
-          fragment.appendChild(
-            document.createTextNode(originalText.slice(cursor, start))
-          );
+          fragment.appendChild(document.createTextNode(originalText.slice(cursor, start)));
         }
 
         const smiles = originalText.slice(valueStart, end);
@@ -224,15 +235,12 @@
         addSourceDisclosure(inline, smiles);
         fragment.appendChild(inline);
         drawMolecule(smiles, canvas, inline);
-
         cursor = end;
       }
 
       if (found) {
         if (cursor < originalText.length) {
-          fragment.appendChild(
-            document.createTextNode(originalText.slice(cursor))
-          );
+          fragment.appendChild(document.createTextNode(originalText.slice(cursor)));
         }
         textNode.parentNode.replaceChild(fragment, textNode);
       }
@@ -241,14 +249,12 @@
 
   function renderAll() {
     renderFencedBlocks();
-    renderInlineExpressions();
+    renderInlineCodeExpressions();
+    renderInlineTextExpressions();
   }
 
   function start() {
     renderAll();
-
-    // Digital Garden can replace content during client-side navigation.
-    // The observer only processes unrendered text and SMILES code blocks.
     const observer = new MutationObserver(() => renderAll());
     observer.observe(document.body, { childList: true, subtree: true });
   }
