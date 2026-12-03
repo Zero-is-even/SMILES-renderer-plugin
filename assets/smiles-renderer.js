@@ -1,338 +1,261 @@
+/*
+ * SMILES Renderer 2.0.0 — Digital Garden plugin
+ *
+ * Syntaxes: `$smiles=CCO` (inline code), $smiles=CCO (bare text),
+ * and fenced ```smiles blocks with one SMILES per line.
+ * Loads smiles-drawer 2.1.7 from unpkg if it isn't already on the page.
+ * Colours come from the surrounding text colour, so any theme works.
+ */
 (() => {
   "use strict";
 
   const PREFIX = "$smiles=";
-  const LIBRARY_URL =
-    "https://unpkg.com/smiles-drawer@2.1.7/dist/smiles-drawer.min.js";
+  const CDN_FALLBACK = "https://unpkg.com/smiles-drawer@2.1.7/dist/smiles-drawer.min.js";
+  const SVG_NS = "http://www.w3.org/2000/svg";
 
-  const SCRIPT_ID = "smiles-renderer-library";
+  const SIZE = {
+    inline: { width: 420, height: 260 },
+    block: { width: 640, height: 340 }
+  };
 
-  let libraryPromise;
-  let nextId = 0;
+  const items = new Set();
+  let libraryPromise = null;
+
+  function hasLibrary() {
+    return !!(window.SmilesDrawer && window.SmilesDrawer.SvgDrawer && window.SmilesDrawer.parse);
+  }
 
   function loadLibrary() {
-    if (window.SmilesDrawer?.SvgDrawer) {
-      return Promise.resolve(window.SmilesDrawer);
-    }
-
+    if (hasLibrary()) return Promise.resolve(window.SmilesDrawer);
     if (libraryPromise) return libraryPromise;
-
     libraryPromise = new Promise((resolve, reject) => {
-      let script = document.getElementById(SCRIPT_ID);
-
-      const onLoad = () => {
-        if (window.SmilesDrawer?.SvgDrawer) {
-          resolve(window.SmilesDrawer);
-        } else {
-          reject(new Error("SvgDrawer is unavailable."));
-        }
-      };
-
-      if (!script) {
-        script = document.createElement("script");
-        script.id = SCRIPT_ID;
-        script.src = LIBRARY_URL;
-        script.async = true;
-
-        script.addEventListener("load", onLoad, { once: true });
-
-        script.addEventListener("error", () => {
-          reject(new Error("Could not load SmilesDrawer."));
-        }, { once: true });
-
-        document.head.appendChild(script);
-      } else {
-        script.addEventListener("load", onLoad, { once: true });
-      }
+      const s = document.createElement("script");
+      s.src = CDN_FALLBACK;
+      s.onload = () => (hasLibrary() ? resolve(window.SmilesDrawer) : reject(new Error("SmilesDrawer has no SvgDrawer")));
+      s.onerror = () => reject(new Error("Could not load SmilesDrawer"));
+      document.head.appendChild(s);
     });
-
     return libraryPromise;
   }
 
-  function getTheme() {
-    const theme = [
-      document.documentElement.getAttribute("data-theme"),
-      document.documentElement.getAttribute("data-md-color-scheme"),
-      document.documentElement.className
-    ].join(" ").toLowerCase();
-
-    return theme.includes("dark") ? "dark" : "light";
+  function parseColor(value) {
+    const m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(value || "");
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
   }
 
-  function createSVG(smiles, width, height) {
-    const svg = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "svg"
-    );
+  function toHex(rgb) {
+    return "#" + rgb.map((n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0")).join("");
+  }
 
-    svg.id = "smiles-svg-" + (++nextId);
-    svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    svg.setAttribute("width", width);
-    svg.setAttribute("height", height);
+  function themeFor(box) {
+    const style = getComputedStyle(box);
+    const text = parseColor(style.color) || [34, 34, 34];
+    const luminance = (0.299 * text[0] + 0.587 * text[1] + 0.114 * text[2]) / 255;
+    const onDark = luminance > 0.5;
+    const carbon = toHex(text);
+    const hydrogen = toHex(text.map((n) => n * 0.7 + (onDark ? 0 : 255) * 0.3));
+    const hetero = onDark
+      ? { O: "#ff6b5e", N: "#6aa6ff", F: "#7fd18a", CL: "#4fd1b5", BR: "#ff9f5a", I: "#b98cff", P: "#ff9f5a", S: "#f2c94c", B: "#ffa94d", SI: "#ffa94d" }
+      : { O: "#d93c2e", N: "#2c6fd1", F: "#1f9a44", CL: "#0f8f78", BR: "#c2570f", I: "#7b3fc4", P: "#c2570f", S: "#b8860b", B: "#c46a0a", SI: "#c46a0a" };
+    const theme = Object.assign({ C: carbon, H: hydrogen, BACKGROUND: "transparent" }, hetero);
+    return { light: theme, dark: theme };
+  }
+
+  function newSvg(smiles, size) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("width", String(size.width));
+    svg.setAttribute("height", String(size.height));
     svg.setAttribute("role", "img");
     svg.setAttribute("aria-label", "Chemical structure: " + smiles);
-
+    svg.classList.add("smiles-renderer-svg");
     return svg;
   }
 
-  function showError(container, message, error) {
-    console.error("[SMILES Renderer]", message, error || "");
-
-    const element = document.createElement("span");
-    element.className = "smiles-renderer-error";
-    element.textContent = message;
-
-    container.appendChild(element);
+  function showError(entry, message, error) {
+    console.warn("[smiles-renderer]", message, entry.smiles, error || "");
+    entry.svg.replaceChildren();
+    entry.svg.classList.add("smiles-renderer-failed");
+    const note = entry.box.querySelector(".smiles-renderer-error") || document.createElement("div");
+    note.className = "smiles-renderer-error";
+    note.textContent = message;
+    if (!note.parentNode) entry.box.appendChild(note);
   }
 
-  function addSource(container, smiles) {
-    const details = document.createElement("details");
-    details.className = "smiles-renderer-source";
-
-    const summary = document.createElement("summary");
-    summary.textContent = "SMILES";
-
-    const code = document.createElement("code");
-    code.textContent = smiles;
-
-    details.append(summary, code);
-    container.appendChild(details);
-  }
-
-  async function drawStructure(smiles, svg, container) {
+  async function draw(entry) {
+    let lib;
     try {
-      const library = await loadLibrary();
-
-      const drawer = new library.SvgDrawer({
-        width: Number(svg.getAttribute("width")),
-        height: Number(svg.getAttribute("height")),
-        bondLength: 30,
-        padding: 18
+      lib = await loadLibrary();
+    } catch (e) {
+      return showError(entry, "Structure renderer could not be loaded.", e);
+    }
+    const size = SIZE[entry.kind];
+    const target = newSvg(entry.smiles, size);
+    try {
+      const drawer = new lib.SvgDrawer({
+        width: size.width,
+        height: size.height,
+        padding: 12,
+        bondLength: 24,
+        themes: themeFor(entry.box)
       });
-
-      library.parse(
-        smiles,
-
+      lib.parse(
+        entry.smiles,
         (tree) => {
           try {
-            drawer.draw(tree, svg, getTheme(), false);
-          } catch (error) {
-            showError(
-              container,
-              "The structure could not be drawn (SVG rendering error).",
-              error
-            );
+            // draw(tree, target, themeName, weights, infoOnly)
+            // weights MUST be null (not false) or the drawer throws.
+            drawer.draw(tree, target, "light", null, false);
+            entry.svg.replaceWith(target);
+            entry.svg = target;
+            const err = entry.box.querySelector(".smiles-renderer-error");
+            if (err) err.remove();
+          } catch (e) {
+            showError(entry, "Could not draw this structure.", e);
           }
         },
-
-        (error) => {
-          showError(
-            container,
-            "This SMILES string could not be parsed.",
-            error
-          );
-        }
+        (e) => showError(entry, "Invalid SMILES.", e)
       );
-
-    } catch (error) {
-      showError(
-        container,
-        "The chemical structure renderer could not be loaded.",
-        error
-      );
+    } catch (e) {
+      showError(entry, "Could not draw this structure.", e);
     }
   }
 
-  function createInline(smiles) {
-    const wrapper = document.createElement("span");
-    wrapper.className = "smiles-renderer-inline";
-
-    const svg = createSVG(smiles, 320, 170);
-
-    wrapper.appendChild(svg);
-    addSource(wrapper, smiles);
-
-    drawStructure(smiles, svg, wrapper);
-
-    return wrapper;
+  function sourceDetails(smiles) {
+    const details = document.createElement("details");
+    details.className = "smiles-renderer-source";
+    const summary = document.createElement("summary");
+    summary.textContent = "SMILES";
+    const code = document.createElement("code");
+    code.textContent = smiles;
+    details.append(summary, code);
+    return details;
   }
 
-  // Handle Markdown inline-code expressions.
+  function build(smiles, kind) {
+    const box = document.createElement(kind === "block" ? "figure" : "span");
+    box.className = kind === "block" ? "smiles-renderer-block" : "smiles-renderer-inline";
+    box.dataset.smilesRendered = "true";
+    const svg = newSvg(smiles, SIZE[kind]);
+    box.append(svg, sourceDetails(smiles));
+    const entry = { svg, smiles, kind, box };
+    items.add(entry);
+    draw(entry);
+    return box;
+  }
 
-  function renderInlineCode() {
-    document.querySelectorAll(
-      "code:not(pre code):not([data-smiles-rendered])"
-    ).forEach((code) => {
-
-      const value = (code.textContent || "").trim();
-
-      if (!value.startsWith(PREFIX)) return;
-
-      const smiles = value.slice(PREFIX.length).split(/\s/)[0];
-
+  function scanInlineCode(root) {
+    root.querySelectorAll("code:not([data-smiles-rendered])").forEach((code) => {
+      if (code.closest("pre")) return;
+      const text = (code.textContent || "").trim();
+      if (!text.startsWith(PREFIX)) return;
+      const smiles = text.slice(PREFIX.length).split(/\s/)[0];
       if (!smiles) return;
-
       code.dataset.smilesRendered = "true";
-
-      code.parentNode.replaceChild(
-        createInline(smiles),
-        code
-      );
+      code.replaceWith(build(smiles, "inline"));
     });
   }
 
-  // Handle ordinary text expressions.
+  function scanFenced(root) {
+    const selector = [
+      'pre[class*="language-smiles"]',
+      'pre[class*="lang-smiles"]',
+      'pre[data-language="smiles"]',
+      'pre > code[class*="language-smiles"]',
+      'pre > code[class*="lang-smiles"]'
+    ].join(",");
+    root.querySelectorAll(selector).forEach((node) => {
+      const pre = node.tagName === "PRE" ? node : node.closest("pre");
+      if (!pre || pre.dataset.smilesRendered) return;
+      pre.dataset.smilesRendered = "true";
+      const lines = (pre.textContent || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+      if (!lines.length) return;
+      const list = document.createElement("div");
+      list.className = "smiles-renderer-list";
+      lines.forEach((smiles) => list.appendChild(build(smiles, "block")));
+      pre.replaceWith(list);
+    });
+  }
 
-  function renderPlainText() {
-    const walker = document.createTreeWalker(
-      document.body,
-      NodeFilter.SHOW_TEXT,
-      {
-        acceptNode(node) {
-          if (!node.nodeValue?.includes(PREFIX)) {
-            return NodeFilter.FILTER_REJECT;
-          }
-
-          const parent = node.parentElement;
-
-          if (
-            !parent ||
-            parent.closest(
-              "code, pre, script, style, textarea, input, svg, " +
-              ".smiles-renderer-inline"
-            )
-          ) {
-            return NodeFilter.FILTER_REJECT;
-          }
-
-          return NodeFilter.FILTER_ACCEPT;
+  function scanText(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || !node.nodeValue.includes(PREFIX)) return NodeFilter.FILTER_REJECT;
+        const parent = node.parentElement;
+        if (!parent || parent.closest("code, pre, script, style, textarea, input, svg, [data-smiles-rendered]")) {
+          return NodeFilter.FILTER_REJECT;
         }
+        return NodeFilter.FILTER_ACCEPT;
       }
-    );
-
+    });
     const nodes = [];
-
-    while (walker.nextNode()) {
-      nodes.push(walker.currentNode);
-    }
+    while (walker.nextNode()) nodes.push(walker.currentNode);
 
     nodes.forEach((node) => {
       const text = node.nodeValue;
-      const fragment = document.createDocumentFragment();
-
+      const frag = document.createDocumentFragment();
       let cursor = 0;
       let changed = false;
-
-      while (true) {
+      for (;;) {
         const start = text.indexOf(PREFIX, cursor);
-
-        if (start === -1) break;
-
+        if (start < 0) break;
         let end = start + PREFIX.length;
-
-        while (end < text.length && !/\s/.test(text[end])) {
-          end++;
-        }
-
-        if (end === start + PREFIX.length) {
-          cursor = end;
-          continue;
-        }
-
-        if (start > cursor) {
-          fragment.appendChild(
-            document.createTextNode(text.slice(cursor, start))
-          );
-        }
-
-        const smiles = text.slice(
-          start + PREFIX.length,
-          end
-        );
-
-        fragment.appendChild(createInline(smiles));
-
+        while (end < text.length && !/\s/.test(text[end])) end++;
+        if (end === start + PREFIX.length) { cursor = end; continue; }
+        if (start > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, start)));
+        frag.appendChild(build(text.slice(start + PREFIX.length, end), "inline"));
         cursor = end;
         changed = true;
       }
-
       if (changed) {
-        if (cursor < text.length) {
-          fragment.appendChild(
-            document.createTextNode(text.slice(cursor))
-          );
-        }
-
-        node.parentNode.replaceChild(fragment, node);
+        if (cursor < text.length) frag.appendChild(document.createTextNode(text.slice(cursor)));
+        node.replaceWith(frag);
       }
     });
   }
 
-  // Handle fenced SMILES blocks.
+  function scanAll() {
+    scanFenced(document.body);
+    scanInlineCode(document.body);
+    scanText(document.body);
+  }
 
-  function renderFencedBlocks() {
-    document.querySelectorAll(
-      "pre > code.language-smiles:not([data-smiles-rendered]), " +
-      "pre > code.lang-smiles:not([data-smiles-rendered])"
-    ).forEach((code) => {
-
-      code.dataset.smilesRendered = "true";
-
-      const values = (code.textContent || "")
-        .split(/\r?\n/)
-        .map(value => value.trim())
-        .filter(Boolean);
-
-      if (!values.length) return;
-
-      const list = document.createElement("div");
-      list.className = "smiles-renderer-list";
-
-      values.forEach((smiles) => {
-        const figure = document.createElement("figure");
-        figure.className = "smiles-renderer-molecule";
-
-        const svg = createSVG(smiles, 640, 260);
-
-        figure.appendChild(svg);
-        addSource(figure, smiles);
-
-        list.appendChild(figure);
-
-        drawStructure(smiles, svg, figure);
-      });
-
-      code.parentNode.parentNode.replaceWith(list);
+  let scheduled = false;
+  function scheduleScan() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      try { scanAll(); } catch (e) { console.warn("[smiles-renderer] scan failed", e); }
     });
   }
 
-  function renderAll() {
-    renderFencedBlocks();
-    renderInlineCode();
-    renderPlainText();
+  let themeTimer = null;
+  function redrawAll() {
+    clearTimeout(themeTimer);
+    themeTimer = setTimeout(() => {
+      items.forEach((entry) => {
+        if (!entry.box.isConnected) { items.delete(entry); return; }
+        draw(entry);
+      });
+    }, 120);
   }
 
   function start() {
-    renderAll();
-
-    const observer = new MutationObserver(() => {
-      renderAll();
-    });
-
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true
-    });
+    scanAll();
+    new MutationObserver(scheduleScan).observe(document.body, { childList: true, subtree: true });
+    const themeObserver = new MutationObserver(redrawAll);
+    [document.documentElement, document.body].forEach((el) =>
+      themeObserver.observe(el, { attributes: true, attributeFilter: ["class", "data-theme", "data-md-color-scheme", "style"] })
+    );
+    if (window.matchMedia) {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(redrawAll);
+    }
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener(
-      "DOMContentLoaded",
-      start,
-      { once: true }
-    );
+    document.addEventListener("DOMContentLoaded", start, { once: true });
   } else {
     start();
   }
-
 })();
