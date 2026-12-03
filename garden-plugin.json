@@ -1,0 +1,13 @@
+{
+  "id": "smiles-renderer",
+  "name": "SMILES Renderer",
+  "version": "1.0.0",
+  "description": "Renders inline $smiles=... expressions and fenced SMILES blocks as chemical structure diagrams.",
+  "author": "ChatGPT",
+  "scripts": [
+    "assets/smiles-renderer.js"
+  ],
+  "styles": [
+    "styles/smiles-renderer.css"
+  ]
+}
